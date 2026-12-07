@@ -8,7 +8,8 @@ import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import Logo from "@/components/ui/Logo";
 import { Button } from "@/components/ui/Button";
-import { PhoneInput, SelectInput, TextInput, nationalities } from "@/components/ui/FormFields";
+import { PhoneInput, SelectInput, TextInput, destinations, nationalities, qualifications } from "@/components/ui/FormFields";
+import { liveOptions } from "@/lib/form-options";
 
 const STORAGE_KEY = "pelican-popup-dismissed";
 
@@ -82,6 +83,9 @@ export default function AssessmentPopup() {
                 <PhoneInput name="phone" placeholder="Phone" required autoComplete="tel-national" />
                 <TextInput name="email" type="email" placeholder="Email Address" required autoComplete="email" />
                 <SelectInput name="nationality" placeholder="Nationality" options={nationalities} />
+                <TextInput name="jobTitle" placeholder="Job Title" autoComplete="organization-title" />
+                <SelectInput name="qualification" placeholder="Highest Education" options={liveOptions("canada-migration", "qualification", qualifications)} />
+                <SelectInput name="destination" placeholder="Country for Migration" options={liveOptions("canada-migration", "country", destinations)} />
               </div>
               <SubmissionStatus pending={pending} error={error} />
             <TurnstileBox />
