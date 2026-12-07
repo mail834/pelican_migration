@@ -1,5 +1,6 @@
 /** Server-side validation and delivery. Never import this module into client UI. */
 import { renderAcknowledgementEmail, renderLeadEmail } from "./enquiry-email";
+import { saveLead } from "./lead-store";
 const EMAIL = /^[^\s@<>\r\n]+@[^\s@<>\r\n]+\.[^\s@<>\r\n]+$/;
 const MAX_BODY = 65536;
 const RATE_LIMIT = 10;
@@ -203,18 +204,19 @@ export async function deliverEnquiry(data: Record<string, unknown>, send: SendMa
   if ((send === smtpSend && !smtpConfig()) || !from || !to) return json("Online enquiries are not available yet. Please call +971 4 564 6282 or email support@pelicanmigration.com.", 503);
   const id = typeof data.submissionId === "string" && /^[\w-]{16,80}$/.test(data.submissionId) ? data.submissionId : crypto.randomUUID();
   if (await claimSubmission(id, transport) === "duplicate") return Response.json({ ok: true });
-  const message: EnquiryMessage = {
-    from, to, replyTo: email,
-    ...renderLeadEmail({ kind: data.kind, name, email, page: typeof data.page === "string" ? data.page.slice(0, 500) : "/", fields, id }),
-  };
+  const page = typeof data.page === "string" ? data.page.slice(0, 500) : "/";
+  const message: EnquiryMessage = { from, to, replyTo: email, ...renderLeadEmail({ kind: data.kind, name, email, page, fields, id }) };
+  // Saved to Sanity alongside the email. Same ID on retry, so it's stored once; a failure is logged and never blocks the email.
+  const stored = saveLead({ id, kind: data.kind, name, email, page, fields }, transport);
   try {
     const accepted = await send(message);
     if (!accepted.messageId || accepted.rejected?.length) throw Object.assign(new Error("recipient rejected"), { code: "EREJECTED" });
     await schedule(() => acknowledge(send, from, to, email, data.kind, name));
+    await stored;
     return Response.json({ ok: true });
   } catch (problem) {
     logDeliveryFailure("send", problem, data.kind);
-    await claimSubmission(id, transport, true); // Let the visitor's retry go through.
+    await Promise.all([stored, claimSubmission(id, transport, true)]); // Let the visitor's retry go through.
     return json("We could not deliver your enquiry. Please try again or contact our team directly.", 502);
   }
 }
