@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import TopBar from "@/components/layout/TopBar";
 import Header from "@/components/layout/Header";
@@ -8,10 +8,13 @@ import FloatingContact from "@/components/layout/FloatingContact";
 import AssessmentPopup from "@/components/layout/AssessmentPopup";
 import { SITE_URL, pageMetadata } from "@/lib/seo";
 
-const jakarta = Plus_Jakarta_Sans({
+// Self-hosted (Plus Jakarta Sans, latin, variable 400–700) so builds never depend on Google Fonts.
+const jakarta = localFont({
+  src: "./fonts/PlusJakartaSans-latin-var.woff2",
   variable: "--font-jakarta",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: "400 700",
+  display: "swap",
+  fallback: ["system-ui", "Arial", "sans-serif"],
 });
 
 export const metadata: Metadata = {

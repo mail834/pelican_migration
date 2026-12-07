@@ -115,6 +115,25 @@ SANITY_STUDIO_DATASET=production
 
 Use `SANITY_WRITE_TOKEN` only for the import script, in root `.env.local` or `studio/.env`, never with a `SANITY_STUDIO_` or `NEXT_PUBLIC_` prefix. The website does not need write access. Remove the import token from the production website environment after importing; keep it only where future deliberate imports run.
 
+## Website leads
+
+Every form submission is emailed to the team **and** saved as a `lead` document in a separate, private dataset (`leads`). The public website never reads it; only signed-in Studio members can.
+
+- **Studio:** use the workspace switcher (top left) → **Leads** (`/leads`). Lists: All leads, plus one per status. Open a lead to set its status (New, Contacted, Qualified, Converted, Not interested, Spam) and add internal notes. These save immediately; there is nothing to publish.
+- **Export:** Leads workspace → **Export CSV** (top bar). Filter by date range (Dubai time) and status. The file opens in Excel or Google Sheets.
+- **Reliability:** the save runs alongside the email. If Sanity is down the email still goes out (one `lead_store_failed` log line, no personal data); if the email fails the lead is still saved. The document ID comes from the submission ID, so a retried submission is stored once.
+- **Safety:** the website refuses to write leads into the content dataset (`SANITY_DATASET`) even if misconfigured.
+
+### One-time setup
+
+1. Create the private dataset: `cd studio && npx sanity dataset create leads --visibility private`.
+2. sanity.io/manage → project `th8gmrhr` → API → Tokens → **Add API token**, name `website-leads`, role **Editor**. Sanity tokens apply to the whole project, so treat it like a password.
+3. In Vercel (Production and Preview), add `SANITY_LEADS_WRITE_TOKEN` (the token) and `SANITY_LEADS_DATASET=leads`, then redeploy.
+4. Deploy the Studio so the Leads workspace appears: `npm run cms:deploy`.
+5. Send a test enquiry and check it appears under Leads → New.
+
+New leads don't revalidate the website: the content webhook should be set to the `production` dataset only, and even if it fires for a lead, `lead` is not a content type so nothing is revalidated. Members with Viewer access can read leads; give the Leads workspace only to people who should see client contact details, and delete leads you no longer need (open lead → ⋯ → Delete).
+
 ## Repeatable import
 
 ```sh

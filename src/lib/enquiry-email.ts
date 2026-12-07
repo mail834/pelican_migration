@@ -23,14 +23,14 @@ const oneLine = (text: string) => text.replace(/[\r\n\t]+/g, " ").replace(/\s{2,
 const escape = (text: string) => text.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 const escapeBlock = (text: string) => escape(text.trim()).replace(/\r?\n/g, "<br>");
 
-function humanLabel(label: string) {
+export function humanLabel(label: string) {
   const clean = oneLine(label);
   if (LABELS[clean]) return LABELS[clean];
   if (/^[a-z]+(?:[A-Z][a-z0-9]*)+$/.test(clean)) return clean.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase()).replace(/ (\w)/g, (_, c: string) => ` ${c.toLowerCase()}`);
   return clean.charAt(0).toUpperCase() + clean.slice(1);
 }
 
-function formType(kind: unknown, page: string) {
+export function formType(kind: unknown, page: string) {
   if (kind === "eligibility") return "Eligibility check";
   if (/contact/i.test(page)) return "Contact enquiry";
   return "Free assessment request";
@@ -39,7 +39,7 @@ function formType(kind: unknown, page: string) {
 type Contact = { phone: string; dial: string; nationality: string; message: string; destination: string };
 
 /** Pulls the contact essentials out of the field list; everything else stays in the details table. */
-function splitFields(fields: LeadField[]) {
+export function splitFields(fields: LeadField[]) {
   const contact: Contact = { phone: "", dial: "", nationality: "", message: "", destination: "" };
   const details: LeadField[] = [];
   for (const field of fields) {

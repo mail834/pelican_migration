@@ -13,7 +13,7 @@ const { deliverEnquiry, deliverNewsletter, parseSubmission } = compiled.exports;
 const saved = { ...process.env };
 const enquiry = { name: 'Test Applicant', email: 'test@example.com', submissionId: 'unit-test-submission-123', kind: 'eligibility', fields: [{ label: 'Destination', value: 'Canada' }] };
 (async () => {
-  for (const key of ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'ENQUIRY_FROM_EMAIL', 'ENQUIRY_TO_EMAIL', 'NEWSLETTER_WEBHOOK_URL', 'NEWSLETTER_WEBHOOK_SECRET', 'UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN', 'KV_REST_API_URL', 'KV_REST_API_TOKEN']) delete process.env[key];
+  for (const key of ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'ENQUIRY_FROM_EMAIL', 'ENQUIRY_TO_EMAIL', 'NEWSLETTER_WEBHOOK_URL', 'NEWSLETTER_WEBHOOK_SECRET', 'UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN', 'KV_REST_API_URL', 'KV_REST_API_TOKEN', 'SANITY_PROJECT_ID', 'SANITY_DATASET', 'SANITY_LEADS_DATASET', 'SANITY_LEADS_WRITE_TOKEN']) delete process.env[key];
   assert.equal((await deliverEnquiry(enquiry)).status, 503);
   assert.equal((await deliverNewsletter({ email: 'test@example.com', consent: true })).status, 503);
   assert.equal((await deliverEnquiry({ ...enquiry, email: 'bad\nemail' })).status, 400);
@@ -100,6 +100,33 @@ const enquiry = { name: 'Test Applicant', email: 'test@example.com', submissionI
   assert.equal(mail.length, 1); await deferred(); assert.equal(mail.length, 2);
   process.env.ENQUIRY_ACKNOWLEDGEMENT = 'off'; mail.length = 0;
   assert.equal((await deliverEnquiry({ ...enquiry, submissionId: 'unit-test-ack-0000006' }, record)).status, 200); assert.equal(mail.length, 1);
+
+  // Lead store: each lead is also saved to the private Sanity "leads" dataset, keyed by submission ID so a retry can't duplicate it.
+  process.env.SANITY_PROJECT_ID = 'abc123'; process.env.SANITY_DATASET = 'production'; process.env.SANITY_LEADS_WRITE_TOKEN = 'sanity-write-token';
+  mail.length = 0; const mutations = []; const sanity = async (url, options) => { mutations.push({ url, options }); return Response.json({ results: [] }); };
+  const leadFields = [{ label: 'name', value: 'Test Applicant' }, { label: 'phoneCountryCode', value: 'UAE (+971)' }, { label: 'phone', value: '50 123 4567' }, { label: 'nationality', value: 'India' }, { label: 'jobTitle', value: 'Nurse' }, { label: 'destination', value: 'Canada' }, { label: 'source', value: '' }];
+  assert.equal((await deliverEnquiry({ ...enquiry, kind: 'enquiry', page: '/canada', submissionId: 'unit-test-lead-0000001', fields: leadFields }, record, sanity)).status, 200);
+  assert.equal(mutations.length, 1); assert.equal(mail.length, 1);
+  assert.equal(mutations[0].url, 'https://abc123.api.sanity.io/v2025-02-19/data/mutate/leads?returnIds=true');
+  assert.equal(mutations[0].options.headers.Authorization, 'Bearer sanity-write-token');
+  const doc = JSON.parse(mutations[0].options.body).mutations[0].createIfNotExists;
+  assert.equal(doc._id, 'lead-unit-test-lead-0000001'); assert.equal(doc._type, 'lead'); assert.equal(doc.status, 'new');
+  assert.equal(doc.form, 'Free assessment request'); assert.equal(doc.phone, '+971 50 123 4567'); assert.equal(doc.nationality, 'India'); assert.equal(doc.destination, 'Canada'); assert.equal(doc.page, '/canada');
+  assert.ok(doc.fields.some((f) => f.label === 'Job title' && f.value === 'Nurse')); assert.ok(!doc.fields.some((f) => f.label === 'How they found us'), 'empty field stored');
+  // Saved even when the email fails, so the lead isn't lost; a store failure never fails the lead and logs no personal data.
+  mutations.length = 0; console.error = () => {};
+  try { assert.equal((await deliverEnquiry({ ...enquiry, submissionId: 'unit-test-lead-0000002' }, async () => { throw new Error('down'); }, sanity)).status, 502); } finally { console.error = realError; }
+  assert.equal(mutations.length, 1);
+  const storeLogs = []; console.error = (line) => storeLogs.push(line);
+  try { assert.equal((await deliverEnquiry({ ...enquiry, submissionId: 'unit-test-lead-0000003' }, record, async () => new Response('nope', { status: 403 }))).status, 200); } finally { console.error = realError; }
+  assert.deepEqual(storeLogs.map((line) => JSON.parse(line)), [{ event: 'lead_store_failed', provider: 'sanity', status: 403 }]);
+  // Never written to the public content dataset, and skipped entirely without a write token.
+  mutations.length = 0; process.env.SANITY_LEADS_DATASET = 'production';
+  assert.equal((await deliverEnquiry({ ...enquiry, submissionId: 'unit-test-lead-0000004' }, record, sanity)).status, 200);
+  delete process.env.SANITY_LEADS_DATASET; delete process.env.SANITY_LEADS_WRITE_TOKEN;
+  assert.equal((await deliverEnquiry({ ...enquiry, submissionId: 'unit-test-lead-0000005' }, record, sanity)).status, 200);
+  assert.equal(mutations.length, 0);
+  delete process.env.SANITY_PROJECT_ID; delete process.env.SANITY_DATASET;
   process.env.NEWSLETTER_WEBHOOK_URL = 'https://mailing.example.com/subscribe'; process.env.NEWSLETTER_WEBHOOK_SECRET = 'test-secret';
   assert.equal((await deliverNewsletter({ email: 'test@example.com', consent: true }, async (url, options) => { outbound = { url, options }; return new Response(null, { status: 204 }); })).status, 200);
   assert.equal(outbound.options.headers.Authorization, 'Bearer test-secret'); assert.equal(JSON.parse(outbound.options.body).consent, true);
@@ -138,5 +165,5 @@ const enquiry = { name: 'Test Applicant', email: 'test@example.com', submissionI
   assert.deepEqual(await parseSubmission(human({ email: 'a@example.com', turnstileToken: 'good' }, '192.0.2.3'), siteverify(true)), { email: 'a@example.com' });
   assert.deepEqual(await parseSubmission(human({ email: 'a@example.com', turnstileToken: 'good' }, '192.0.2.4'), async () => { throw new Error('cloudflare down'); }), { email: 'a@example.com' });
   delete process.env.TURNSTILE_SECRET_KEY;
-  console.log('Submission validation, missing configuration, delivery success/failure, newsletter consent and webhook authentication passed. No live messages sent.');
+  console.log('Submission validation, missing configuration, delivery success/failure, lead storage, newsletter consent and webhook authentication passed. No live messages sent.');
 })().finally(() => { for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key]; Object.assign(process.env, saved); }).catch((error) => { console.error(error); process.exitCode = 1; });
