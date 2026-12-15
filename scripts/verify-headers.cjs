@@ -65,6 +65,13 @@ function headersFor(rules, pathname) {
   const preview = await loadConfig({ NODE_ENV: "production", VERCEL_ENV: "preview" }).headers();
   assert.match(headersFor(preview, "/")["content-security-policy"], /vercel\.live/, "preview allows the Vercel toolbar");
   assert.doesNotMatch(headersFor(rules, "/")["content-security-policy"], /vercel\.live/, "production does not");
+  assert.doesNotMatch(headersFor(rules, "/")["content-security-policy"], /googletagmanager/, "no GTM origins without a container ID");
+  const withGtm = headersFor(await loadConfig({ NODE_ENV: "production", NEXT_PUBLIC_GTM_ID: "GTM-NX5RV4N8" }).headers(), "/")["content-security-policy"];
+  assert.match(withGtm, /script-src[^;]*https:\/\/\*\.googletagmanager\.com/, "GTM script allowed");
+  assert.match(withGtm, /connect-src[^;]*https:\/\/\*\.google-analytics\.com/, "GA4 collection allowed");
+  assert.match(withGtm, /frame-src[^;]*https:\/\/www\.googletagmanager\.com/, "GTM noscript frame allowed");
+  const badGtm = headersFor(await loadConfig({ NODE_ENV: "production", NEXT_PUBLIC_GTM_ID: "GTM-X'; script-src *" }).headers(), "/")["content-security-policy"];
+  assert.doesNotMatch(badGtm, /googletagmanager/, "malformed GTM ID ignored");
 
   console.log("Security headers: CSP, HSTS, nosniff, framing, referrer and permissions policies passed for site, API and Studio routes.");
 })().catch((error) => { console.error(error); process.exitCode = 1; });
