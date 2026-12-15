@@ -6,6 +6,7 @@ import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import FloatingContact from "@/components/layout/FloatingContact";
 import AssessmentPopup from "@/components/layout/AssessmentPopup";
+import { GoogleTagManagerNoScript, GoogleTagManagerScript } from "@/components/layout/GoogleTagManager";
 import { SITE_URL, pageMetadata } from "@/lib/seo";
 
 // Self-hosted (Plus Jakarta Sans, latin, variable 400–700) so builds never depend on Google Fonts.
@@ -35,12 +36,14 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={`${jakarta.variable} antialiased`}>
+        <GoogleTagManagerNoScript />
         <TopBar />
         <Header />
         <main>{children}</main>
         <Footer />
         <FloatingContact />
         <AssessmentPopup />
+        <GoogleTagManagerScript />
       </body>
     </html>
   );

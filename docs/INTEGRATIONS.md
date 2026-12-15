@@ -55,6 +55,10 @@ Both form endpoints allow 10 submissions per client IP per 15 minutes. The IP co
 `next.config.ts` sends a Content-Security-Policy, HSTS, `nosniff`, `X-Frame-Options: DENY`, Referrer-Policy and Permissions-Policy on every route. The Studio gets framing protection only. The CSP lists exactly the external origins the browser loads (Sanity CDN, YouTube nocookie, Turnstile). **When adding any third-party script, embed, font, image host or API called from the browser, add its origin to the matching directive, or the browser will silently block it.** `npm run test:headers` guards the policy. HSTS omits `includeSubDomains` and `preload` until every `pelicanmigration.com` subdomain is confirmed HTTPS-only.
 - **Edge rule (optional extra layer):** a Vercel Firewall rate-limit rule on `/api/enquiries` and `/api/newsletter` stops floods before they reach the functions. Retention, access and deletion of delivered enquiry emails are controlled by the receiving inbox and provider.
 
+### Analytics (Google Tag Manager)
+
+Set `NEXT_PUBLIC_GTM_ID` (e.g. `GTM-NX5RV4N8`) in the hosting environment and redeploy: it is read at build time. `src/components/layout/GoogleTagManager.tsx` adds Google's standard GTM loader (via `next/script`, after the page is interactive) and the `<noscript>` iframe to every page. With the variable unset, nothing loads and the CSP stays closed to Google. Set up GA4 and other tracking as tags inside GTM, not in the code. The CSP allows GTM and GA4 only. If you add a GTM tag that loads another host (Meta Pixel, Google Ads, LinkedIn Insight, etc.), add that host's origins to `next.config.ts`, or the browser blocks the tag. GTM's Preview/Tag Assistant mode can also show CSP errors in the console. Those don't affect live visitors.
+
 No live customer submissions or real subscription requests were sent during development. Delivery must be activated and tested after credentials are supplied.
 
 ## Videos and Sanity CMS

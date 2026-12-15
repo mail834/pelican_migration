@@ -5,6 +5,13 @@ const isDev = process.env.NODE_ENV === "development";
 const vercelLive = process.env.VERCEL_ENV === "preview" ? " https://vercel.live" : "";
 // Optional Cloudflare edge cache for Sanity images (cloudflare/image-cache). Must match src/lib/image-url.ts.
 const imageCdn = /^https:\/\/[a-z0-9.-]+$/.test(process.env.NEXT_PUBLIC_IMAGE_CDN ?? "") ? ` ${process.env.NEXT_PUBLIC_IMAGE_CDN}` : "";
+// Google Tag Manager + GA4 origins (Google's published CSP list), only when a container is configured.
+// Must match the check in src/components/layout/GoogleTagManager.tsx.
+const gtm = /^GTM-[A-Z0-9]+$/.test(process.env.NEXT_PUBLIC_GTM_ID ?? "");
+const gtmScript = gtm ? " https://*.googletagmanager.com" : "";
+const gtmImg = gtm ? " https://*.google-analytics.com https://*.googletagmanager.com" : "";
+const gtmConnect = gtm ? " https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com" : "";
+const gtmFrame = gtm ? " https://www.googletagmanager.com" : "";
 
 /**
  * Content-Security-Policy for the public site. Every external origin here is one the browser actually loads:
@@ -12,18 +19,20 @@ const imageCdn = /^https:\/\/[a-z0-9.-]+$/.test(process.env.NEXT_PUBLIC_IMAGE_CD
  * - NEXT_PUBLIC_IMAGE_CDN (if set): the Cloudflare image cache in front of cdn.sanity.io
  * - www.youtube-nocookie.com: testimonial/guide video embeds
  * - challenges.cloudflare.com: Turnstile bot check on form submit (docs/INTEGRATIONS.md)
+ * - Google Tag Manager / GA4 (if NEXT_PUBLIC_GTM_ID is set). Tags added in GTM that load other hosts
+ *   (Meta Pixel, Google Ads, LinkedIn…) need their origins added here too (docs/INTEGRATIONS.md).
  * script-src keeps 'unsafe-inline' because Next's hydration scripts are inline; nonces would force every
  * page to render dynamically and lose static/ISR caching. External script hosts are still blocked.
  */
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://challenges.cloudflare.com${vercelLive}`,
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://challenges.cloudflare.com${gtmScript}${vercelLive}`,
   "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' data: blob: https://cdn.sanity.io${imageCdn}`,
+  `img-src 'self' data: blob: https://cdn.sanity.io${imageCdn}${gtmImg}`,
   "media-src 'self' https://cdn.sanity.io",
   "font-src 'self' data:",
-  `connect-src 'self' https://challenges.cloudflare.com${vercelLive}${isDev ? " ws:" : ""}`,
-  `frame-src https://www.youtube-nocookie.com https://challenges.cloudflare.com${vercelLive}`,
+  `connect-src 'self' https://challenges.cloudflare.com${gtmConnect}${vercelLive}${isDev ? " ws:" : ""}`,
+  `frame-src https://www.youtube-nocookie.com https://challenges.cloudflare.com${gtmFrame}${vercelLive}`,
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
